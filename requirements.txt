@@ -1,0 +1,7 @@
+google-generativeai
+gradio
+PyPDF2
+python-docx
+fpdf2
+beautifulsoup4
+requests
