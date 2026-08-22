@@ -9,7 +9,7 @@ from bs4 import BeautifulSoup
 import json
 
 # Pull the secret key securely from Render
-api_key = os.environ.get("AQ.Ab8RN6LwGzMb201RvOv62ZPDkSY1r54y017Th_XJbDRVucM3pQ")
+api_key = os.environ.get("GEMINI_API_KEY")
 
 # --- Helper Functions for Data Extraction ---
 def extract_pdf_text(file_path):
@@ -19,7 +19,7 @@ def extract_pdf_text(file_path):
         for page in reader.pages:
             text += page.extract_text() + "\n"
     except Exception as e:
-        return f"[PDF Error: {str(e)}]"
+        return f"[Error sa PDF: {str(e)}]"
     return text
 
 def fetch_url_text(url):
@@ -29,7 +29,7 @@ def fetch_url_text(url):
         paragraphs = soup.find_all('p')
         return " ".join([p.get_text() for p in paragraphs])
     except Exception as e:
-        return f"[URL Error: {str(e)}]"
+        return f"[Error sa URL: {str(e)}]"
 
 # --- File Generation ---
 def create_pdf(text, filename):
@@ -49,10 +49,10 @@ def create_docx(text, filename):
     doc.save(filename)
     return filename
 
-# --- Core AI Generation Function ---
+# --- Core AI Generation Function (Now instructed to use Tagalog) ---
 def generate_study_material(text_input, pdf_file, url_input, output_type):
     if not api_key:
-        return "⚠️ API Key not found. Please set GEMINI_API_KEY in Render Environment Variables.", None, None, gr.update(visible=False), gr.update(visible=False)
+        return "⚠️ Walang API Key. Pakisuri ang Render Environment Variables mo.", None, None, gr.update(visible=False), gr.update(visible=False)
     
     genai.configure(api_key=api_key)
     model = genai.GenerativeModel('gemini-1.5-flash')
@@ -64,21 +64,20 @@ def generate_study_material(text_input, pdf_file, url_input, output_type):
         source_text += "\n" + fetch_url_text(url_input)
         
     if not source_text.strip():
-        return "⚠️ Please provide some input text, upload a PDF, or enter a URL.", None, None, gr.update(visible=False), gr.update(visible=False)
+        return "⚠️ Maglagay muna ng text notes, mag-upload ng PDF, o maglagay ng URL link.", None, None, gr.update(visible=False), gr.update(visible=False)
 
-    # Determine Prompt based on user choice
+    # Updated Prompts to force Tagalog output
     if output_type == "Reviewer (Study Notes)":
-        prompt = f"Create a comprehensive study reviewer with structured headings, key concepts, and bullet points based on the following material:\n\n{source_text[:15000]}"
+        prompt = f"Gumawa ng komprehensibong study reviewer sa wikang Tagalog o Taglish (depende kung ano ang mas natural). Gumamit ng malinaw na headings, key concepts, at bullet points base sa materyal na ito:\n\n{source_text[:15000]}"
     elif output_type == "Multiple Choice Quiz":
-        prompt = f"Create a 10-question multiple-choice quiz based on the following material. Include an Answer Key at the very end.\n\n{source_text[:15000]}"
+        prompt = f"Gumawa ng 10-question multiple-choice quiz sa wikang Tagalog base sa materyal na ito. Ilagay ang Answer Key (Mga Tamang Sagot) sa pinakadulo.\n\n{source_text[:15000]}"
     elif output_type == "Interactive Flashcards":
-         prompt = f"Extract 10 key terms and their definitions from the following text. You MUST output this EXACTLY as a JSON array of objects, like this: [{{\"front\": \"term\", \"back\": \"definition\"}}, ...]. Do not include any other text or markdown.\n\n{source_text[:15000]}"
+         prompt = f"Kumuha ng 10 mahahalagang termino at ang kanilang mga kahulugan mula sa text na ito. Ang mga kahulugan ay dapat nakasulat sa wikang Tagalog. KAILANGAN mong i-output ito ng EKSAKTO bilang isang JSON array ng mga objects, tulad nito: [{{\"front\": \"term\", \"back\": \"definition\"}}, ...]. Huwag magsama ng anumang ibang salita o markdown.\n\n{source_text[:15000]}"
 
     try:
         response = model.generate_content(prompt)
         generated_text = response.text.strip()
         
-        # Handle standard outputs vs flashcards
         if output_type == "Interactive Flashcards":
             if generated_text.startswith("```json"):
                 generated_text = generated_text[7:-3]
@@ -87,25 +86,23 @@ def generate_study_material(text_input, pdf_file, url_input, output_type):
                 
             try:
                 flashcard_data = json.loads(generated_text)
-                return "Flashcards generated successfully!", None, None, gr.update(visible=True, value=flashcard_data), gr.update(visible=False)
+                return "✨ Ready na ang flashcards mo! ✨", None, None, gr.update(visible=True, value=flashcard_data), gr.update(visible=False)
             except json.JSONDecodeError:
-                return f"Failed to parse flashcards. AI Output was: {generated_text}", None, None, gr.update(visible=False), gr.update(visible=False)
+                return f"Sablay sa paggawa ng flashcards. Eto ang output ng AI: {generated_text}", None, None, gr.update(visible=False), gr.update(visible=False)
 
         else:
-            pdf_path = create_pdf(generated_text, "study_material.pdf")
-            docx_path = create_docx(generated_text, "study_material.docx")
+            pdf_path = create_pdf(generated_text, "reviewer_ko.pdf")
+            docx_path = create_docx(generated_text, "reviewer_ko.docx")
             return generated_text, pdf_path, docx_path, gr.update(visible=False), gr.update(visible=True)
     
     except Exception as e:
-        return f"Error generating content: {str(e)}", None, None, gr.update(visible=False), gr.update(visible=False)
+        return f"May error: {str(e)}", None, None, gr.update(visible=False), gr.update(visible=False)
 
 # --- Flashcard State Management ---
 def update_card(state, index, show_back):
     if not state:
-        return "No flashcards available.", ""
-    
+        return "Walang flashcards.", ""
     current_card = state[index]
-    
     if show_back:
         return gr.update(value=current_card["front"]), gr.update(value=current_card["back"])
     else:
@@ -119,58 +116,78 @@ def flip(state, index, is_flipped):
 def next_card(state, index):
     if not state:
         return 0, False, update_card(state, 0, False)[0], update_card(state, 0, False)[1]
-    
     new_index = (index + 1) % len(state)
     front_val, back_val = update_card(state, new_index, False)
     return new_index, False, front_val, back_val
 
-# --- User Interface Layout (Gradio) ---
-with gr.Blocks(theme=gr.themes.Soft()) as app:
-    gr.Markdown("# 🧠 Smart Study Assistant (Gizmo Clone)")
+# --- TAGALOG USER INTERFACE ---
+custom_theme = gr.themes.Soft(
+    primary_hue="indigo", 
+    secondary_hue="blue",
+).set(
+    button_primary_background_fill="*primary_500",
+    button_primary_background_fill_hover="*primary_600",
+    button_primary_text_color="white",
+)
+
+with gr.Blocks(theme=custom_theme) as app:
+    # Header area
+    with gr.Row():
+        gr.Markdown("<center><h1> 🧠 Smart Study Buddy </h1></center>")
+    with gr.Row():
+        gr.Markdown("<center><p style='color: gray; font-size: 16px;'>I-convert ang iyong notes, PDFs, at web articles papuntang flashcards o quiz in seconds!</p></center>")
     
-    # Hidden states for tracking flashcards
     flashcard_state = gr.State([])
     current_index = gr.State(0)
     is_flipped = gr.State(False)
 
     with gr.Row():
-        with gr.Column():
-            gr.Markdown("### 1. Provide Sources")
-            text_in = gr.Textbox(label="Paste Raw Text/Notes", lines=4)
-            url_in = gr.Textbox(label="Fetch from Website URL")
-            file_in = gr.File(label="Upload a PDF Document", file_types=[".pdf"])
+        # LEFT COLUMN - Inputs
+        with gr.Column(scale=1):
+            gr.Markdown("### 📚 1. Ano'ng pag-aaralan natin ngayon?")
             
+            with gr.Tabs():
+                with gr.TabItem("📝 I-paste ang Notes"):
+                    text_in = gr.Textbox(label="", placeholder="I-paste ang mga notes, definitions, o lectures mo dito...", lines=6)
+                with gr.TabItem("📄 Mag-upload ng PDF"):
+                    file_in = gr.File(label="Pumili ng File", file_types=[".pdf"])
+                with gr.TabItem("🌐 Web Link"):
+                    url_in = gr.Textbox(label="", placeholder="https://...")
+            
+            gr.Markdown("### 🎯 2. Piliin ang format")
             output_type = gr.Radio(
                 ["Reviewer (Study Notes)", "Multiple Choice Quiz", "Interactive Flashcards"], 
-                label="What do you want to generate?", 
-                value="Reviewer (Study Notes)"
+                label="", 
+                value="Interactive Flashcards"
             )
-            submit_btn = gr.Button("Generate Material", variant="primary")
             
-        with gr.Column():
-            gr.Markdown("### 2. Output")
+            submit_btn = gr.Button("✨ Gumawa ng Magic ✨", variant="primary", size="lg")
             
-            # Container for standard text/file output
-            with gr.Column(visible=True) as standard_output_col:
-                text_out = gr.Textbox(label="Generated Result", lines=15) # Fixed Error Here
+        # RIGHT COLUMN - Outputs
+        with gr.Column(scale=1):
+            gr.Markdown("### 🚀 Ang Iyong Reviewer")
+            
+            # Standard Text Output
+            with gr.Column(visible=False) as standard_output_col:
+                text_out = gr.Textbox(label="Resulta", lines=12)
                 with gr.Row():
-                    pdf_out = gr.File(label="Download as PDF")
-                    docx_out = gr.File(label="Download as DOCX")
+                    pdf_out = gr.File(label="I-download as PDF")
+                    docx_out = gr.File(label="I-download as DOCX")
                     
-            # Container for interactive flashcards
+            # Interactive Flashcard Output
             with gr.Column(visible=False) as flashcard_col:
-                gr.Markdown("### 🃏 Flashcards")
-                card_front = gr.Textbox(label="Term (Front)", text_align="center")
-                card_back = gr.Textbox(label="Definition (Back)", text_align="center", value="?")
+                with gr.Group():
+                    card_front = gr.Textbox(label="Termino / Tanong", text_align="center", lines=2)
+                    card_back = gr.Textbox(label="Kahulugan / Sagot", text_align="center", value="?", lines=4)
                 
                 with gr.Row():
-                    flip_btn = gr.Button("Flip Card")
-                    next_btn = gr.Button("Next Card ➡️")
+                    flip_btn = gr.Button("🔄 I-flip ang Card", size="lg")
+                    next_btn = gr.Button("Next Card ➡️", size="lg")
 
     # --- Event Wiring ---
     submit_btn.click(
         fn=generate_study_material,
-        inputs=[text_in, file_in, url_in, output_type], # Secured API Key Handling Here
+        inputs=[text_in, file_in, url_in, output_type],
         outputs=[text_out, pdf_out, docx_out, flashcard_state, standard_output_col]
     ).then( 
         fn=lambda state: update_card(state, 0, False) if state else (None, None),
@@ -198,5 +215,4 @@ with gr.Blocks(theme=gr.themes.Soft()) as app:
         outputs=[current_index, is_flipped, card_front, card_back]
     )
 
-# --- Render Production Launch Command ---
 app.launch(server_name="0.0.0.0", server_port=int(os.environ.get("PORT", 10000)))
