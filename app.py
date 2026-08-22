@@ -8,6 +8,9 @@ import requests
 from bs4 import BeautifulSoup
 import json
 
+# Pull the secret key securely from Render
+api_key = os.environ.get("AQ.Ab8RN6LwGzMb201RvOv62ZPDkSY1r54y017Th_XJbDRVucM3pQ")
+
 # --- Helper Functions for Data Extraction ---
 def extract_pdf_text(file_path):
     text = ""
@@ -47,9 +50,9 @@ def create_docx(text, filename):
     return filename
 
 # --- Core AI Generation Function ---
-def generate_study_material(api_key, text_input, pdf_file, url_input, output_type):
+def generate_study_material(text_input, pdf_file, url_input, output_type):
     if not api_key:
-        return "⚠️ Please enter your Gemini API Key.", None, None, gr.update(visible=False), gr.update(visible=False)
+        return "⚠️ API Key not found. Please set GEMINI_API_KEY in Render Environment Variables.", None, None, gr.update(visible=False), gr.update(visible=False)
     
     genai.configure(api_key=api_key)
     model = genai.GenerativeModel('gemini-1.5-flash')
@@ -125,8 +128,6 @@ def next_card(state, index):
 with gr.Blocks(theme=gr.themes.Soft()) as app:
     gr.Markdown("# 🧠 Smart Study Assistant (Gizmo Clone)")
     
-    api_key = gr.Textbox(label="Enter your Gemini API Key", type="password")
-    
     # Hidden states for tracking flashcards
     flashcard_state = gr.State([])
     current_index = gr.State(0)
@@ -151,7 +152,7 @@ with gr.Blocks(theme=gr.themes.Soft()) as app:
             
             # Container for standard text/file output
             with gr.Column(visible=True) as standard_output_col:
-                text_out = gr.Textbox(label="Generated Result", lines=15, show_copy_button=True)
+                text_out = gr.Textbox(label="Generated Result", lines=15) # Fixed Error Here
                 with gr.Row():
                     pdf_out = gr.File(label="Download as PDF")
                     docx_out = gr.File(label="Download as DOCX")
@@ -169,7 +170,7 @@ with gr.Blocks(theme=gr.themes.Soft()) as app:
     # --- Event Wiring ---
     submit_btn.click(
         fn=generate_study_material,
-        inputs=[api_key, text_in, file_in, url_in, output_type],
+        inputs=[text_in, file_in, url_in, output_type], # Secured API Key Handling Here
         outputs=[text_out, pdf_out, docx_out, flashcard_state, standard_output_col]
     ).then( 
         fn=lambda state: update_card(state, 0, False) if state else (None, None),
@@ -199,4 +200,3 @@ with gr.Blocks(theme=gr.themes.Soft()) as app:
 
 # --- Render Production Launch Command ---
 app.launch(server_name="0.0.0.0", server_port=int(os.environ.get("PORT", 10000)))
-  
