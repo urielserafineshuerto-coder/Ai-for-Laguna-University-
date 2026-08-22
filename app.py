@@ -55,7 +55,7 @@ def generate_study_material(text_input, pdf_file, url_input, output_type):
         return "⚠️ Walang API Key. Pakisuri ang Render Environment Variables mo.", None, None, gr.update(visible=False), gr.update(visible=False)
     
     genai.configure(api_key=api_key)
-    model = genai.GenerativeModel('gemini-1.5-flash')
+        model = genai.GenerativeModel('gemini-1.5-flash') 
     
     source_text = text_input
     if pdf_file is not None:
